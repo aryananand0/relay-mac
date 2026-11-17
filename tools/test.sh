@@ -13,7 +13,7 @@ CODE="$(cat ~/Library/Application\ Support/Relay/pairing-code)"
 for t in securitytest movetest smoothtest scrolltest typetest volumetest powertest previewtest displaytest; do
   if [[ ! "$OUT/$t" -nt "$t.swift" || ! "$OUT/$t" -nt RelayClient.swift ]]; then
     mkdir -p "$OUT/src-$t"; cp "$t.swift" "$OUT/src-$t/main.swift"
-    swiftc -O "$OUT/src-$t/main.swift" RelayClient.swift -o "$OUT/$t" 2>&1 | grep -E "error" || true
+    swiftc -O -suppress-warnings "$OUT/src-$t/main.swift" RelayClient.swift -o "$OUT/$t"
   fi
 done
 echo "== crypto (web/crypto.js vs Node)"; node cryptotest.mjs

@@ -119,9 +119,6 @@ This opens the pairing page on the Mac (or choose **Show Pairing Code…** from 
 
 From then on, tap **Relay** on your Home Screen. That's it.
 
-> [!TIP]
-> Had Relay on your Home Screen before it used HTTPS? Opening the old icon now shows the setup steps. Once the certificate is trusted, add Relay to the Home Screen again from the second QR code and delete the old icon.
-
 > [!NOTE]
 > The screen preview needs one more permission the first time you open it: **Screen & System Audio Recording**. Turn on Relay there, then choose **Restart Relay** from the menu bar icon.
 
@@ -221,7 +218,6 @@ Relay can control your Mac, so it is careful about who it talks to and what leav
 Things to know:
 - **Guard the code:** anyone with your pairing code (or a photo of the QR code) can control your Mac. If it may have leaked, choose **New Pairing Code…** from the menu bar.
 - **Setting up:** the one moment that relies on your network is getting the certificate onto the iPhone. AirDrop can't be tampered with. If you download it instead, do it at home, and check that the fingerprint in iPhone Settings matches the one on your Mac's pairing page.
-- **Older codes:** Relay replaces 8-character codes from older versions automatically; those phones scan the QR code once more.
 - **Removing Relay from the iPhone:** delete the Home Screen icon and remove the profile under **Settings › General › VPN & Device Management**.
 
 Found a vulnerability? Please report it privately; see [SECURITY.md](SECURITY.md).

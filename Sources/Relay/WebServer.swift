@@ -28,8 +28,6 @@ final class WebServer {
         "html": "text/html; charset=utf-8",
         "js": "text/javascript; charset=utf-8",
         "css": "text/css; charset=utf-8",
-        "json": "application/json",
-        "webmanifest": "application/manifest+json",
         "png": "image/png",
         "svg": "image/svg+xml",
     ]
@@ -37,7 +35,7 @@ final class WebServer {
     /// The phone page may only run its own scripts and styles, load its own images (and the
     /// preview frames it decodes itself), and talk to Relay's control port.
     private static let appPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; "
-        + "img-src 'self' blob:; connect-src wss://*:8766; manifest-src 'self'; base-uri 'none'; "
+        + "img-src 'self' blob:; connect-src wss://*:8766; base-uri 'none'; "
         + "form-action 'none'; frame-ancestors 'none'"
     /// The pairing page (this Mac only) has inline styles and an inline QR image.
     private static let pairPolicy = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; "
@@ -118,37 +116,29 @@ final class WebServer {
                 return send(connection, status: "200 OK", type: "application/x-apple-aspen-config", body: profile,
                             extraHeaders: "Content-Disposition: attachment; filename=\"Relay.mobileconfig\"\r\n")
             case "/pair":
-                break
+                // Also require a literal localhost Host header, so a web page using DNS
+                // rebinding can't read the pairing code from a browser on this Mac.
+                let host = head.split(separator: "\r\n").first { $0.lowercased().hasPrefix("host:") }?
+                    .dropFirst(5).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+                let localHosts = ["localhost:\(port)", "127.0.0.1:\(port)", "[::1]:\(port)"]
+                let token = query.split(separator: "&").first { $0.hasPrefix("t=") }.map { String($0.dropFirst(2)) } ?? ""
+                guard PeerPolicy.isLoopback(connection.endpoint), localHosts.contains(host),
+                      let expected = pairingToken, WebServer.constantTimeEqual(token, expected),
+                      let page = pairingPage?() else { return notFound() }
+                return send(connection, status: "200 OK", type: "text/html; charset=utf-8", body: page,
+                            policy: WebServer.pairPolicy)
             case "/logo.svg", "/icon.png":
                 break   // static, below
             default:
                 return notFound()
             }
         }
-        if path == "/pair" {
-            guard role == .setup else { return notFound() }
-            // Also require a literal localhost Host header, so a web page using DNS
-            // rebinding can't read the pairing code from a browser on this Mac.
-            let host = head.split(separator: "\r\n").first { $0.lowercased().hasPrefix("host:") }?
-                .dropFirst(5).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
-            let localHosts = ["localhost:\(port)", "127.0.0.1:\(port)", "[::1]:\(port)"]
-            let token = query.split(separator: "&").first { $0.hasPrefix("t=") }.map { String($0.dropFirst(2)) } ?? ""
-            guard PeerPolicy.isLoopback(connection.endpoint), localHosts.contains(host),
-                  let expected = pairingToken, WebServer.constantTimeEqual(token, expected),
-                  let page = pairingPage?() else {
-                return send(connection, status: "404 Not Found", type: "text/plain", body: Data("404".utf8))
-            }
-            return send(connection, status: "200 OK", type: "text/html; charset=utf-8", body: page,
-                        policy: WebServer.pairPolicy)
-        }
 
         let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./")
         let file = root.appendingPathComponent(String(path.dropFirst())).standardizedFileURL
         guard path.unicodeScalars.allSatisfy(allowed.contains), !path.contains(".."),
               file.path.hasPrefix(root.path + "/"),
-              let body = try? Data(contentsOf: file) else {
-            return send(connection, status: "404 Not Found", type: "text/plain", body: Data("404".utf8))
-        }
+              let body = try? Data(contentsOf: file) else { return notFound() }
         let type = WebServer.contentTypes[file.pathExtension.lowercased()] ?? "application/octet-stream"
         send(connection, status: "200 OK", type: type, body: parts[0] == "HEAD" ? Data() : body,
              length: body.count)

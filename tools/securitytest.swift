@@ -38,7 +38,7 @@ func curl(_ args: [String]) -> String {
     return String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
 }
 
-// 1. The old plaintext login no longer works, and the code isn't what's expected on the wire.
+// 1. Sending the code itself doesn't pair: it isn't what's expected on the wire.
 do {
     let t = raw()
     let hello = await text(t)

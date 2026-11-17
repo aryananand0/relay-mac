@@ -47,7 +47,7 @@ const pairingInput = $("pairing-code"), pairingError = $("pairing-error");
 // ---- Pairing code storage ----------------------------------------------
 function loadCode() { try { return localStorage.getItem(CODE_KEY) || ""; } catch { return ""; } }
 function saveCode(c) { try { localStorage.setItem(CODE_KEY, c); } catch {} }
-function clearCode() { try { localStorage.removeItem(CODE_KEY); localStorage.removeItem("relay.stretched"); } catch {} }
+function clearCode() { try { localStorage.removeItem(CODE_KEY); localStorage.removeItem(STRETCH_KEY); } catch {} }
 
 // Which code to try: the one that last worked comes first. The code in the link (#k=…, from
 // the QR code) is only a fallback, because "Add to Home Screen" saves the link forever, so
@@ -373,8 +373,7 @@ function centroid(list, t) {
 }
 
 function pointerGain(speed) {
-  const t = Math.min(Math.max((speed - SPEED_SLOW) / (SPEED_FAST - SPEED_SLOW), 0), 1);
-  return settings.speed * (GAIN_SLOW + (GAIN_FAST - GAIN_SLOW) * t * t * (3 - 2 * t));
+  return settings.speed * (GAIN_SLOW + (GAIN_FAST - GAIN_SLOW) * smoothstep(SPEED_SLOW, SPEED_FAST, speed));
 }
 
 pad.addEventListener("touchstart", (e) => {
@@ -562,13 +561,13 @@ function showFinger(e) {
   pad.style.setProperty("--y", `${fingerY}px`);
 }
 
-function ripple(right) {
+function ripple(right, parent = pad, x = fingerX, y = fingerY) {
   const ring = document.createElement("span");
   ring.className = right ? "ripple right" : "ripple";
-  ring.style.left = `${fingerX}px`;
-  ring.style.top = `${fingerY}px`;
+  ring.style.left = `${x}px`;
+  ring.style.top = `${y}px`;
   ring.addEventListener("animationend", () => ring.remove());
-  pad.appendChild(ring);
+  parent.appendChild(ring);
   setTimeout(() => ring.remove(), 1000);
 }
 
@@ -736,28 +735,19 @@ function renderMods() {
   }
 }
 
-for (const el of toolbar.querySelectorAll("button")) {
+/// A button that acts on touch-down, like a physical key. With a data-repeat attribute it
+/// calls `repeat` every `every` ms while held, starting after `delay` ms.
+function holdButton(el, down, repeat, delay, every) {
   let repeatTimer = null;
   el.addEventListener("touchstart", (e) => {
     e.preventDefault();
     el.classList.add("down");
-    const mod = el.dataset.mod;
-    if (mod) {
-      // Tap: next key only. Double-tap: locked. Tap again: off.
-      const now = performance.now();
-      if (mods[mod] === 0) mods[mod] = 1;
-      else if (mods[mod] === 1 && now - modTappedAt[mod] < LOCK_TAP_MS) mods[mod] = 2;
-      else mods[mod] = 0;
-      modTappedAt[mod] = now;
-      renderMods();
-      return;
-    }
-    sendKey(el.dataset.key);
+    down();
     if (el.hasAttribute("data-repeat")) {
       repeatTimer = setTimeout(function again() {
-        sendKey(el.dataset.key);
-        repeatTimer = setTimeout(again, REPEAT_EVERY_MS);
-      }, REPEAT_DELAY_MS);
+        repeat();
+        repeatTimer = setTimeout(again, every);
+      }, delay);
     }
   }, { passive: false });
   const release = (e) => {
@@ -768,6 +758,21 @@ for (const el of toolbar.querySelectorAll("button")) {
   };
   el.addEventListener("touchend", release, { passive: false });
   el.addEventListener("touchcancel", release, { passive: false });
+}
+
+for (const el of toolbar.querySelectorAll("button")) {
+  const mod = el.dataset.mod;
+  const press = () => {
+    if (!mod) { sendKey(el.dataset.key); return; }
+    // Tap: next key only. Double-tap: locked. Tap again: off.
+    const now = performance.now();
+    if (mods[mod] === 0) mods[mod] = 1;
+    else if (mods[mod] === 1 && now - modTappedAt[mod] < LOCK_TAP_MS) mods[mod] = 2;
+    else mods[mod] = 0;
+    modTappedAt[mod] = now;
+    renderMods();
+  };
+  holdButton(el, press, press, REPEAT_DELAY_MS, REPEAT_EVERY_MS);
 }
 
 // ---- Settings sheet -----------------------------------------------------
@@ -795,10 +800,9 @@ const AIR_STILL = 0.6;         // deg/s: slower than this is the hand holding st
 const AIR_MIN_CUTOFF = 2;      // Hz, one-euro filter: smoothing when still …
 const AIR_BETA = 0.05;         // … and how fast it loosens as the phone turns faster
 const airButton = $("btn-air"), airHint = $("air-hint");
-// (var, not let: touch handlers above read these while the page starts up.)
-var airOn = false;
-var airTouchAt = 0;            // when the finger went down (0 = none)
-var airFreezeUntil = 0;
+let airOn = false;
+let airTouchAt = 0;            // when the finger went down (0 = none)
+let airFreezeUntil = 0;
 let airListening = false;
 let air = null;                // { axis, raw, hu, h, hv, e, ev, t }: unwrapped heading, filter state
 
@@ -887,8 +891,8 @@ function showAirState(message) {
 
 async function setAir(on) {
   if (on) {
-    if (typeof DeviceOrientationEvent === "undefined" || !window.isSecureContext) {
-      showAirState("The air mouse needs Relay's secure page. Open Relay from the HTTPS QR code.");
+    if (typeof DeviceOrientationEvent === "undefined") {
+      showAirState("This browser doesn't offer motion sensors, so the air mouse can't work here.");
       return;
     }
     if (typeof DeviceOrientationEvent.requestPermission === "function") {   // iOS asks once
@@ -983,9 +987,7 @@ function setMode(next) {
   try { localStorage.setItem(MODE_KEY, mode); } catch {}
   if (mode === "remote") send("q vol");
   if (mode === "trackpad") requestPreview(); else stopPreview();
-  if (typeof listenToMotion === "function" && typeof airOn !== "undefined") {
-    listenToMotion(airOn && mode === "trackpad" && document.visibilityState === "visible");
-  }
+  listenToMotion(airOn && mode === "trackpad" && document.visibilityState === "visible");
 }
 
 for (const tab of document.querySelectorAll(".modes [data-mode]")) {
@@ -998,26 +1000,7 @@ applyLayout();
 // Each button sends its data-cmd on touch-down, like a physical remote;
 // data-repeat buttons (volume, skip) repeat while held.
 for (const el of remoteView.querySelectorAll("button[data-cmd]")) {
-  let repeatTimer = null;
-  el.addEventListener("touchstart", (e) => {
-    e.preventDefault();
-    el.classList.add("down");
-    sendCommand(el.dataset.cmd);
-    if (el.hasAttribute("data-repeat")) {
-      repeatTimer = setTimeout(function again() {
-        send(el.dataset.cmd);
-        repeatTimer = setTimeout(again, 180);
-      }, 450);
-    }
-  }, { passive: false });
-  const release = (e) => {
-    e.preventDefault();
-    el.classList.remove("down");
-    clearTimeout(repeatTimer);
-    repeatTimer = null;
-  };
-  el.addEventListener("touchend", release, { passive: false });
-  el.addEventListener("touchcancel", release, { passive: false });
+  holdButton(el, () => sendCommand(el.dataset.cmd), () => send(el.dataset.cmd), 450, 180);
 }
 
 // ---- Volume status ("v <level|-> <muted> <device name>") -----------------
@@ -1394,12 +1377,7 @@ stage.addEventListener("touchend", (e) => {
   const point = stageToMac(px, py);
   if (!point) return;
   send(`j ${point.x.toFixed(1)} ${point.y.toFixed(1)}`);
-  const dot = document.createElement("span");
-  dot.className = "ripple";
-  dot.style.left = `${px}px`;
-  dot.style.top = `${py}px`;
-  dot.addEventListener("animationend", () => dot.remove());
-  stage.appendChild(dot);
+  ripple(false, stage, px, py);
 }, { passive: false });
 
 // Block pinch-zoom and page rubber-banding everywhere except the pairing form.

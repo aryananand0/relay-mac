@@ -43,6 +43,8 @@ import SystemConfiguration
 ///   i off           close the screen preview
 ///   j <x> <y>       put the cursor at a point in Mac screen points (tap on the preview)
 ///   p <token>       ping                               → "P <token> <ax>"  (ax: 1 if Accessibility granted)
+///   o <name> <v>    tuning and test hooks, used by tools/: "smooth 0|1" motion pacing,
+///                   "reserve <ms>" its reserve, "dryrun 0|1" the sleep timer logs instead of sleeping
 final class ControlServer {
     private let listener: NWListener
     private let queue: DispatchQueue

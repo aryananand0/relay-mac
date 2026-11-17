@@ -1,7 +1,8 @@
 #!/bin/zsh
 # Builds Relay.app in a private temp folder and code-signs it; install.sh copies it from there.
-# Not in this folder: Documents is synced by iCloud, which stamps new folders with attributes
-# (Finder info, file-provider tags) a moment after they're created, and that breaks signing.
+# Not in this folder: if the checkout is in a folder synced by iCloud (Documents, Desktop),
+# iCloud stamps new folders with attributes (Finder info, file-provider tags) a moment after
+# they're created, and that breaks signing.
 # The ".noindex" name also keeps this copy out of Spotlight; only ~/Applications/Relay.app
 # should show up there.
 #
@@ -21,7 +22,7 @@ swift build -c release --arch arm64
 rm -rf "$APP"
 mkdir -p "$BUILD_DIR"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-# Copy without extended attributes (the sources carry iCloud tags that break strict signing).
+# Copy without extended attributes (the sources may carry iCloud tags that break strict signing).
 copy() { ditto --norsrc --noextattr --noqtn "$1" "$2"; }
 copy .build/release/Relay "$APP/Contents/MacOS/Relay"
 copy Support/Info.plist "$APP/Contents/Info.plist"

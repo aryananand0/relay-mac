@@ -1,8 +1,8 @@
 "use strict";
 // Relay's end-to-end encryption, phone side.
 //
-// Safari only offers its built-in crypto (crypto.subtle) on https pages, and Relay's page is
-// served over plain http from the Mac, so the few primitives needed are implemented here:
+// Safari's built-in crypto (crypto.subtle) has no ChaCha20-Poly1305, so rather than mix two
+// sources of crypto, the few primitives needed are implemented here:
 // SHA-256, HMAC-SHA256, HKDF and PBKDF2 (RFC 2104, 5869, 8018), X25519 (RFC 7748) and
 // ChaCha20-Poly1305 (RFC 8439).
 // The Mac side uses Apple's CryptoKit; tools/cryptotest.mjs checks this file against Node's
@@ -36,26 +36,11 @@ const RelayCrypto = (() => {
     const view = new DataView(padded.buffer);
     view.setUint32(padded.length - 8, Math.floor(bitLength / 0x100000000));
     view.setUint32(padded.length - 4, bitLength >>> 0);
-    const h = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-                               0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
-    const w = new Uint32Array(64);
+    const h = IV.slice();
+    const w = new Uint32Array(16);
     for (let off = 0; off < padded.length; off += 64) {
       for (let i = 0; i < 16; i++) w[i] = view.getUint32(off + i * 4);
-      for (let i = 16; i < 64; i++) {
-        const a = w[i - 15], b = w[i - 2];
-        const s0 = ((a >>> 7) | (a << 25)) ^ ((a >>> 18) | (a << 14)) ^ (a >>> 3);
-        const s1 = ((b >>> 17) | (b << 15)) ^ ((b >>> 19) | (b << 13)) ^ (b >>> 10);
-        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
-      }
-      let [a, b, c, d, e, f, g, hh] = h;
-      for (let i = 0; i < 64; i++) {
-        const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
-        const t1 = (hh + S1 + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
-        const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
-        const t2 = (S0 + ((a & b) ^ (a & c) ^ (b & c))) | 0;
-        hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
-      }
-      h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
+      compress(h, w, h);
     }
     const out = new Uint8Array(32);
     const outView = new DataView(out.buffer);
@@ -78,7 +63,8 @@ const RelayCrypto = (() => {
     return sha256(concat(outer, sha256(concat(inner, message))));
   }
 
-  // ---- SHA-256 compression on words, for a fast PBKDF2 ------------------------------
+  // ---- SHA-256 compression on words: one block, shared by sha256 and a fast PBKDF2 ----
+  // `out` may be the same array as `state`.
   const W = new Uint32Array(64);   // reused: PBKDF2 calls this over a million times
   function compress(state, w16, out) {
     const w = W;

@@ -2,7 +2,7 @@ import Foundation
 
 /// The page a phone sees over plain HTTP (port 8765) before it trusts Relay's certificate:
 /// how to install it, and a check that notices when HTTPS works and offers to open Relay.
-/// Old Home Screen icons (from before HTTPS) land here too. It contains nothing secret.
+/// It contains nothing secret.
 enum SetupPage {
     static func html(appPort: UInt16) -> Data {
         Data("""
@@ -55,7 +55,7 @@ enum SetupPage {
             <li><strong>Open Relay</strong> by scanning the second QR code on your Mac (Relay menu › <em>Show Pairing Code…</em>), then Share › Add to Home Screen.</li>
           </ol>
           <div id="status" class="status"><span class="dot"></span>Waiting for your iPhone to trust this Mac…</div>
-          <p class="note">The certificate is only trusted for devices on your own network (.local names and private addresses). Already had Relay on your Home Screen? Add it again from the secure page; you can delete the old icon.</p>
+          <p class="note">The certificate is only trusted for devices on your own network (.local names and private addresses).</p>
         </main>
         <script>
           // When the HTTPS page answers, the certificate is trusted.

@@ -60,6 +60,11 @@ enum PeerPolicy {
             .compactMap { IPv4Address(Data($0.address))?.debugDescription }
     }
 
+    /// A dotted IPv4 address in a private, link-local or loopback range.
+    static func isPrivateIPv4(_ address: String) -> Bool {
+        IPv4Address(address).map { isPrivateIPv4([UInt8]($0.rawValue)) } ?? false
+    }
+
     private static func isPrivateIPv4(_ b: [UInt8]) -> Bool {
         guard b.count == 4 else { return false }
         return b[0] == 10

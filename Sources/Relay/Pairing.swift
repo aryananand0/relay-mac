@@ -5,8 +5,8 @@ import Foundation
 /// Stored in ~/Library/Application Support/Relay/ (owner-only): `pairing-code`, and
 /// `pairing-salt` for stretching it.
 ///
-/// - **Strength:** codes are 12 characters from a 31-symbol alphabet (about 59 bits). Shorter
-///   codes from older versions are replaced automatically, so those phones pair once more.
+/// - **Strength:** codes are 12 characters from a 31-symbol alphabet (about 59 bits). A saved
+///   code that is shorter, or has no valid salt, is replaced at launch.
 /// - **Stretching:** the code is put through PBKDF2-SHA256 (600 000 iterations, per-Mac salt)
 ///   before it's used. Combined with the X25519 exchange in SecureChannel, a recording of the
 ///   traffic gives no way to test guesses, and even an attacker in the middle of the network
@@ -55,7 +55,7 @@ final class Pairing {
             current = saved
             saltBytes = savedSalt
         } else {
-            if saved != nil { Log.info("pairing: replaced an older, shorter pairing code; pair your iPhone again") }
+            if saved != nil { Log.info("pairing: the saved pairing code was unusable and has been replaced; pair your iPhone again") }
             current = Pairing.generate()
             saltBytes = SecureChannel.randomNonce()
             Pairing.save(current, salt: saltBytes)
@@ -150,8 +150,6 @@ final class Pairing {
     }
 
     private static func save(_ code: String, salt: Data) {
-        let fm = FileManager.default
-        try? fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         for (url, text) in [(codeURL, code), (saltURL, salt.hex)] { writePrivate(text, to: url) }
     }
 

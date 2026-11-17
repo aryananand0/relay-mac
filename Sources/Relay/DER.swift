@@ -23,7 +23,6 @@ enum DER {
     static func boolean(_ v: Bool) -> Data { tlv(0x01, Data([v ? 0xff : 0x00])) }
     static func octetString(_ d: Data) -> Data { tlv(0x04, d) }
     static func utf8String(_ s: String) -> Data { tlv(0x0c, Data(s.utf8)) }
-    static func null() -> Data { Data([0x05, 0x00]) }
 
     /// A non-negative INTEGER from big-endian bytes.
     static func integer(_ bytes: Data) -> Data {
@@ -64,8 +63,8 @@ enum DER {
         return tlv(year < 2050 ? 0x17 : 0x18, Data(f.string(from: date).utf8))
     }
 
-    /// Context-specific tag: EXPLICIT (constructed) or IMPLICIT primitive.
+    /// Context-specific tag: constructed (EXPLICIT, or IMPLICIT around a sequence) or
+    /// IMPLICIT primitive.
     static func explicit(_ n: UInt8, _ content: Data) -> Data { tlv(0xa0 | n, content) }
     static func implicit(_ n: UInt8, _ raw: Data) -> Data { tlv(0x80 | n, raw) }
-    static func implicitConstructed(_ n: UInt8, _ content: Data) -> Data { tlv(0xa0 | n, content) }
 }

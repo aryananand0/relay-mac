@@ -64,7 +64,7 @@ launchctl bootstrap "$DOMAIN" "$PLIST"
 
 for _ in {1..20}; do
   sleep 0.25
-  tail -n +"$START_LINE" "$LOG" 2>/dev/null | grep -q "QR code to scan" && break
+  tail -n +"$START_LINE" "$LOG" 2>/dev/null | grep -q "Pairing page:" && break
 done
 tail -n +"$START_LINE" "$LOG"
 echo

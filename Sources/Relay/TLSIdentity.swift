@@ -35,7 +35,6 @@ final class TLSIdentity {
     private static let serverTag = Data("local.relay.tls.server".utf8)
 
     let identity: sec_identity_t
-    let caDER: Data
     let profile: Data
     /// SHA-256 of the CA certificate, "AB:CD:…", to compare with what the iPhone shows.
     let caFingerprint: String
@@ -75,7 +74,7 @@ final class TLSIdentity {
         // The server certificate: renewed when it nears expiry or the Mac's names change.
         let serverKey = try TLSIdentity.key(tag: TLSIdentity.serverTag, label: serverName)
         let dnsNames = ["\(hostName).local", "localhost"]
-        let ips = PeerPolicy.localIPv4Addresses().filter { TLSIdentity.isPrivate($0) } + ["127.0.0.1"]
+        let ips = PeerPolicy.localIPv4Addresses().filter { PeerPolicy.isPrivateIPv4($0) } + ["127.0.0.1"]
         let names = (dnsNames + ips).joined(separator: " ")
         var serverDER = (try? Data(contentsOf: TLSIdentity.serverCertURL)) ?? Data()
         let savedNames = (try? String(contentsOf: TLSIdentity.serverNamesURL, encoding: .utf8)) ?? ""
@@ -95,7 +94,6 @@ final class TLSIdentity {
         guard SecIdentityCreateWithCertificate(nil, cert, &secIdentity) == errSecSuccess, let secIdentity,
               let identity = sec_identity_create(secIdentity) else { throw TLSError("couldn't load the TLS identity from the Keychain") }
         self.identity = identity
-        self.caDER = caDER
         self.caFingerprint = SHA256.hash(data: caDER).map { String(format: "%02X", $0) }.joined(separator: ":")
         self.profile = try TLSIdentity.makeProfile(caDER: caDER, name: caName)
         try? TLSIdentity.writeFile(profile, to: TLSIdentity.profileURL)
@@ -127,7 +125,7 @@ final class TLSIdentity {
         let permitted = [DER.implicit(2, Data("local".utf8)), DER.implicit(2, Data("localhost".utf8))]
             + ranges.map { DER.implicit(7, Data($0)) }
             + [DER.implicit(1, Data("invalid".utf8)), DER.implicit(6, Data(".invalid".utf8))]
-        let nameConstraints = DER.sequence(DER.implicitConstructed(0, permitted.map { DER.sequence($0) }.reduce(Data(), +)))
+        let nameConstraints = DER.sequence(DER.explicit(0,permitted.map { DER.sequence($0) }.reduce(Data(), +)))
         let extensions = [
             ext("2.5.29.19", critical: true, DER.sequence(DER.boolean(true), DER.integer(0))),   // CA, path length 0
             ext("2.5.29.15", critical: true, DER.bitString(Data([0x06]), unused: 1)),           // keyCertSign, cRLSign
@@ -214,11 +212,6 @@ final class TLSIdentity {
               let entry = values[kSecOIDX509V1ValidityNotAfter] as? [CFString: Any],
               let seconds = entry[kSecPropertyKeyValue] as? Double else { return nil }
         return Date(timeIntervalSinceReferenceDate: seconds)
-    }
-
-    private static func isPrivate(_ ip: String) -> Bool {
-        guard let b = IPv4Address(ip).map({ [UInt8]($0.rawValue) }) else { return false }
-        return b[0] == 10 || (b[0] == 172 && (b[1] & 0xf0) == 16) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254)
     }
 
     static func pem(_ der: Data) -> String {

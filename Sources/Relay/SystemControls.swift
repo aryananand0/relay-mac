@@ -32,18 +32,15 @@ enum SystemControls {
 
     /// Turns the displays off (like hot-corner "Put Display to Sleep"). The first touch on
     /// the phone wakes them again. The Mac itself keeps running.
-    static func sleepDisplays() {
-        let pmset = Process()
-        pmset.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
-        pmset.arguments = ["displaysleepnow"]
-        try? pmset.run()
-    }
+    static func sleepDisplays() { pmset("displaysleepnow") }
 
     /// Puts the whole Mac to sleep (Apple menu › Sleep). Needs no admin rights.
-    static func sleepMac() {
+    static func sleepMac() { pmset("sleepnow") }
+
+    private static func pmset(_ argument: String) {
         let pmset = Process()
         pmset.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
-        pmset.arguments = ["sleepnow"]
+        pmset.arguments = [argument]
         try? pmset.run()
     }
 
